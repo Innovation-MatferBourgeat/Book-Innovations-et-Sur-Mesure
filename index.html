@@ -1006,22 +1006,34 @@ async function init() {
     } catch(ec) { console.log('[MB] Cache read error:', ec); }
     // Fetch from GitHub if no valid cache
     if (!tree) {
-      var r = await fetch(API + '/git/trees/' + BRANCH + '?recursive=1', { headers: { Accept: 'application/vnd.github.v3+json' } });
-      if (!r.ok) throw new Error('GitHub API ' + r.status);
-      var data = await r.json();
-      tree = data.tree;
-      // Store in localStorage
       try {
-        localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), tree: tree }));
-        console.log('[MB] Tree cached (' + tree.length + ' nodes)');
-      } catch(es) { console.log('[MB] Cache write error:', es); }
+        var r = await fetch(API + '/git/trees/' + BRANCH + '?recursive=1', { headers: { Accept: 'application/vnd.github.v3+json' } });
+        if (!r.ok) throw new Error('GitHub API ' + r.status);
+        var data = await r.json();
+        tree = data.tree;
+        try {
+          localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), tree: tree }));
+          console.log('[MB] Tree cached (' + tree.length + ' nodes)');
+        } catch(es) { console.log('[MB] Cache write error:', es); }
+      } catch(ef) {
+        // Network failed — try expired cache as fallback
+        console.log('[MB] Fetch failed:', ef.message, '— trying expired cache...');
+        try {
+          var stale = localStorage.getItem(CACHE_KEY);
+          if (stale) {
+            tree = JSON.parse(stale).tree;
+            console.log('[MB] Using stale cache (' + tree.length + ' nodes)');
+          }
+        } catch(es2) {}
+        if (!tree) throw new Error('Hors connexion et aucun cache disponible.');
+      }
     }
     try {
       var lr = await fetch(RAW + '/liens.json?t=' + Date.now(), { cache: 'no-store' });
       if (lr.ok) LINKS = await lr.json();
       console.log('[MB] LINKS loaded:', Object.keys(LINKS));
-    } catch(e2) { console.log('[MB] LINKS fetch failed:', e2); }
-    await loadTranslations();
+    } catch(e2) { console.log('[MB] LINKS fetch failed (offline?):', e2); }
+    try { await loadTranslations(); } catch(et) { console.log('[MB] Translations fetch failed (offline?):', et); }
     SECTIONS = buildCat(tree);
     SECTIONS.forEach(function(s) { console.log('[MB] Section:', s.secName, '| cover:', s.cover ? 'YES' : 'NULL', '| subs:', Object.keys(s.subs)); });
     // Fetch VR URLs from txt files
@@ -1029,9 +1041,9 @@ async function init() {
       return fetch(s.vrTxt).then(function(r) { return r.text(); }).then(function(txt) {
         s.vrUrl = txt.trim();
         console.log('[MB] VR URL for', s.secName, ':', s.vrUrl);
-      }).catch(function(e) { console.log('[MB] VR fetch failed:', e); });
+      }).catch(function(e) { console.log('[MB] VR fetch failed (offline?):', e); });
     });
-    await Promise.all(vrFetches);
+    try { await Promise.all(vrFetches); } catch(ev) { console.log('[MB] VR fetches failed:', ev); }
     if (SECTIONS.length === 0) throw new Error('Aucune image trouvée dans ' + IMG_ROOT + '/');
     renderHome();
     document.getElementById('loading').classList.add('hidden');
