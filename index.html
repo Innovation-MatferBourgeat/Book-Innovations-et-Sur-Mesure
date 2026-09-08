@@ -341,7 +341,7 @@ function parseTsv(tsv) {
 
 async function loadTranslations() {
   var TRANS_KEY = 'mb_trans_v1';
-  var TRANS_TTL = 6 * 60 * 60 * 1000;
+  var TRANS_TTL = 24 * 60 * 60 * 1000; // 24h
   // Try cache first
   try {
     var cached = localStorage.getItem(TRANS_KEY);
@@ -990,7 +990,7 @@ async function init() {
   try {
     var tree = null;
     var CACHE_KEY = 'mb_tree_v1';
-    var CACHE_TTL = 6 * 60 * 60 * 1000;
+    var CACHE_TTL = 24 * 60 * 60 * 1000; // 24h
     // Try localStorage cache first
     try {
       var cached = localStorage.getItem(CACHE_KEY);
