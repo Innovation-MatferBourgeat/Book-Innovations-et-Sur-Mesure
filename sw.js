@@ -1,14 +1,12 @@
-// ── Matfer Bourgeat Product Book — Service Worker (Cache-on-demand) ──
-var CACHE = 'mb-book-v1';
-
-// Resources to pre-cache on install (the shell)
+// ── Matfer Bourgeat Product Book — Service Worker ──
+var CACHE = 'mb-book-v2';
 var SHELL = [
-  '/',
-  '/index.html',
+  '/Book-Innovations-et-Sur-Mesure/',
+  '/Book-Innovations-et-Sur-Mesure/index.html',
   'https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=Jost:wght@200;300;400&display=swap'
 ];
 
-// ── Install: cache the app shell ──
+// ── Install: pre-cache the app shell ──
 self.addEventListener('install', function(e) {
   e.waitUntil(
     caches.open(CACHE).then(function(cache) {
@@ -19,7 +17,7 @@ self.addEventListener('install', function(e) {
   );
 });
 
-// ── Activate: clean up old caches ──
+// ── Activate: clean old caches ──
 self.addEventListener('activate', function(e) {
   e.waitUntil(
     caches.keys().then(function(keys) {
@@ -33,32 +31,29 @@ self.addEventListener('activate', function(e) {
   );
 });
 
-// ── Fetch: network-first for API, cache-first for assets ──
+// ── Fetch strategy ──
 self.addEventListener('fetch', function(e) {
   var url = e.request.url;
 
-  // GitHub API calls: network-first, fall back to cache
+  // GitHub API: network-first, cache successful responses
   if (url.indexOf('api.github.com') >= 0) {
     e.respondWith(
       fetch(e.request).then(function(res) {
-        // Cache a clone of the successful response
-        var clone = res.clone();
-        caches.open(CACHE).then(function(cache) { cache.put(e.request, clone); });
+        if (res.ok) {
+          var clone = res.clone();
+          caches.open(CACHE).then(function(c) { c.put(e.request, clone); });
+        }
         return res;
       }).catch(function() {
-        // Offline: serve from cache
         return caches.match(e.request).then(function(cached) {
-          if (cached) return cached;
-          return new Response(JSON.stringify({ error: 'offline', tree: [] }), {
-            headers: { 'Content-Type': 'application/json' }
-          });
+          return cached || Response.error();
         });
       })
     );
     return;
   }
 
-  // Raw GitHub images & files: cache-first, network fallback
+  // Raw GitHub images: cache-first
   if (url.indexOf('raw.githubusercontent.com') >= 0) {
     e.respondWith(
       caches.match(e.request).then(function(cached) {
@@ -66,26 +61,45 @@ self.addEventListener('fetch', function(e) {
         return fetch(e.request).then(function(res) {
           if (res.ok) {
             var clone = res.clone();
-            caches.open(CACHE).then(function(cache) { cache.put(e.request, clone); });
+            caches.open(CACHE).then(function(c) { c.put(e.request, clone); });
           }
           return res;
-        });
+        }).catch(function() { return Response.error(); });
       })
     );
     return;
   }
 
-  // Google Fonts & everything else: cache-first
+  // App shell (HTML + fonts): cache-first, network fallback
+  // IMPORTANT: always serve index.html from cache when offline
+  if (url.indexOf('/Book-Innovations-et-Sur-Mesure/') >= 0 &&
+      (url.endsWith('/') || url.endsWith('index.html') || url.indexOf('?') > 0)) {
+    e.respondWith(
+      caches.match('/Book-Innovations-et-Sur-Mesure/index.html').then(function(cached) {
+        if (cached) {
+          // Also try network to update cache, but return cached immediately
+          fetch(e.request).then(function(res) {
+            if (res.ok) caches.open(CACHE).then(function(c) { c.put(e.request, res); });
+          }).catch(function() {});
+          return cached;
+        }
+        return fetch(e.request);
+      })
+    );
+    return;
+  }
+
+  // Everything else: cache-first
   e.respondWith(
     caches.match(e.request).then(function(cached) {
       if (cached) return cached;
       return fetch(e.request).then(function(res) {
         if (res.ok && e.request.method === 'GET') {
           var clone = res.clone();
-          caches.open(CACHE).then(function(cache) { cache.put(e.request, clone); });
+          caches.open(CACHE).then(function(c) { c.put(e.request, clone); });
         }
         return res;
-      });
+      }).catch(function() { return Response.error(); });
     })
   );
 });
