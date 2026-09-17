@@ -1,4 +1,5 @@
 // ── Matfer Bourgeat Product Book — Service Worker ──
+// rev 2026-09-17 : images raw GitHub mises en cache en mode CORS
 var CACHE = 'mb-book-v2';
 var SHELL = [
   '/Book-Innovations-et-Sur-Mesure/',
@@ -56,12 +57,15 @@ self.addEventListener('fetch', function(e) {
   // Raw GitHub images: cache-first
   if (url.indexOf('raw.githubusercontent.com') >= 0) {
     e.respondWith(
-      caches.match(e.request).then(function(cached) {
+      // <img> sends a no-cors request -> opaque response (res.ok = false, never cached).
+      // GitHub raw sends "Access-Control-Allow-Origin: *", so refetch in CORS mode
+      // to get a normal, cacheable response (no opaque padding in the quota).
+      caches.match(url, { ignoreVary: true }).then(function(cached) {
         if (cached) return cached;
-        return fetch(e.request).then(function(res) {
+        return fetch(new Request(url, { mode: 'cors', credentials: 'omit' })).then(function(res) {
           if (res.ok) {
             var clone = res.clone();
-            caches.open(CACHE).then(function(c) { c.put(e.request, clone); });
+            caches.open(CACHE).then(function(c) { c.put(url, clone); });
           }
           return res;
         }).catch(function() { return Response.error(); });

@@ -663,6 +663,29 @@ function openSec(key) {
       setSlideSizes();
     });
   });
+  precacheSection(curSec);
+}
+
+// Offline: pre-load every image of the opened section.
+// The service worker (sw.js) stores them in cache 'mb-book-v2'.
+function precacheSection(sec) {
+  if (!sec || sec.precached || !('serviceWorker' in navigator) || !navigator.serviceWorker.controller) return;
+  if (navigator.onLine === false) return;
+  sec.precached = true;
+  var urls = [];
+  for (var sub in sec.subs) {
+    sec.subs[sub].forEach(function(s) {
+      if (/\.(jpe?g|png|webp|gif)$/i.test(s.path)) urls.push(rawUrl(s.path));
+    });
+  }
+  if (sec.cover) urls.push(sec.cover);
+  var i = 0;
+  function next() {
+    if (i >= urls.length) return;
+    var u = urls[i++];
+    fetch(u).catch(function() {}).then(next);
+  }
+  next(); next(); // 2 downloads in parallel
 }
 
 function orderedSubs() {
